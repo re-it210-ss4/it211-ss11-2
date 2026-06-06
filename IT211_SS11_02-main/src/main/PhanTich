@@ -1,0 +1,20 @@
+Phần 1 - Phân tích logic
+Dựa trên mã nguồn hiện tại và quy tắc nghiệp vụ của chuỗi siêu thị, phương thức updateStock đang gặp phải 3 lỗi logic nghiêm trọng dẫn đến sai lệch dữ liệu:
+
+Lỗi không lưu thay đổi vào Cơ sở dữ liệu (Database):
+
+Chi tiết: Sau khi tính toán và gọi product.setStockQuantity(newStock);, trạng thái mới chỉ được cập nhật trên đối tượng Java (Memory). Đoạn code đã bỏ quên việc gọi productRepository.save(product);.
+
+Hệ quả: Dữ liệu thay đổi bị mất ngay khi phương thức kết thúc, khiến số lượng tồn kho thực tế trong DB không bao giờ được cập nhật khi có đơn hàng hoặc nhập hàng mới.
+
+Sử dụng sai loại Ngoại lệ (Exception Type) khi vi phạm quy tắc nghiệp vụ:
+
+Chi tiết: Khi số lượng tồn kho tính toán bị âm (newStock < 0), hệ thống đang ném ra IllegalStateException.
+
+Hệ quả: Xét về mặt ngữ nghĩa kỹ thuật, lỗi này xuất phát từ việc tham số đầu vào (quantityChange trừ quá tay) không hợp lệ so với trạng thái hiện tại, nên việc dùng IllegalArgumentException hoặc một ngoại lệ nghiệp vụ tự định nghĩa sẽ chính xác hơn, giúp tầng Controller hoặc Handler phía trên bắt (catch) và trả về thông báo lỗi phù hợp cho đội vận hành.
+
+Thiếu cơ chế kiểm soát tranh chấp dữ liệu (Concurrency Conflict) - Vấn đề tiềm ẩn mở rộng:
+
+Chi tiết: Trong môi trường siêu thị có nhiều yêu cầu đồng thời (ví dụ: nhiều khách hàng cùng bấm mua một mặt hàng tại một thời điểm), việc đọc dữ liệu ra rồi tính toán newStock = currentStock + quantityChange ở tầng Application mà không có cơ chế khóa (Locking) sẽ dẫn đến tình trạng Race Condition.
+
+Hệ quả: Hai luồng cùng đọc ra currentStock = 10, cùng trừ đi 2, và cùng lưu lại là 8 (thay vì phải là 6). Đây chính là nguyên nhân cốt lõi gây ra việc overselling (bán quá số lượng thực tế) dù code nhìn có vẻ đã check < 0.
